@@ -4,31 +4,46 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: apk
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o prospection-android.zip
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
-      - name: Leaflet hors ligne
+      - name: Compiler
         run: |
-          A=app/src/main/assets
-          curl -fsSL -o $A/leaflet.min.js https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js
-          curl -fsSL -o $A/leaflet.min.css https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css
-          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/##g' $A/index.html
-      - run: gradle assembleRelease --no-daemon
-      - run: cp app/build/outputs/apk/release/app-release.apk Prospection.apk
-      - uses: softprops/action-gh-release@v2
+          set -o pipefail
+          {
+            unzip -o prospection-android.zip
+            A=app/src/main/assets
+            curl -fsSL -o $A/leaflet.min.js https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js
+            curl -fsSL -o $A/leaflet.min.css https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css
+            sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/##g' $A/index.html
+            gradle assembleRelease --no-daemon --console=plain
+            cp app/build/outputs/apk/release/app-release.apk Prospection.apk
+          } 2>&1 | tee build.log
+      - name: Publier l'APK
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.${{ github.run_number }}
           name: Prospection v1.${{ github.run_number }}
           files: Prospection.apk
           make_latest: true
+      - name: Enregistrer le journal d'erreur
+        if: failure()
+        run: |
+          tail -n 150 build.log > journal-erreur.txt || echo "pas de journal" > journal-erreur.txt
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -f journal-erreur.txt
+          git commit -m "Journal d'erreur [skip ci]"
+          git push
