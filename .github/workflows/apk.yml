@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -23,7 +25,9 @@ jobs:
         run: |
           set -o pipefail
           {
-            unzip -o prospection-android.zip
+            Z=$(git log -1 --diff-filter=AM --name-only --pretty=format: -- '*.zip' | grep -m1 .)
+            echo "Projet utilisé : $Z"
+            unzip -o "$Z"
             A=app/src/main/assets
             curl -fsSL -o $A/leaflet.min.js https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js
             curl -fsSL -o $A/leaflet.min.css https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css
